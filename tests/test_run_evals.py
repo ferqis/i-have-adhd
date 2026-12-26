@@ -609,6 +609,51 @@ class EvaluationHarnessTest(unittest.TestCase):
             self.assertNotEqual(ROOT.resolve(), where)
             self.assertFalse(str(where).startswith(str(ROOT.resolve())))
 
+    def test_candidate_skill_is_validated_before_creating_output_or_calling_runner(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            marker = tmp_path / "ran"
+            runner_config = tmp_path / "runners.json"
+            runner_config.write_text(
+                json.dumps(
+                    {
+                        "stub": {
+                            "command": [
+                                sys.executable,
+                                "-c",
+                                f"from pathlib import Path; Path({str(marker)!r}).touch(); print('hi')",
+                            ],
+                            "response_format": "text",
+                        }
+                    }
+                )
+            )
+            empty_skill = tmp_path / "SKILL.md"
+            empty_skill.write_text("---\nname: fixture\n---\n\n   \n")
+
+            for label, skill in (("missing", None), ("empty", empty_skill)):
+                with self.subTest(skill=label):
+                    output = tmp_path / f"{label}.jsonl"
+                    args = argparse.Namespace(
+                        cases=ROOT / "evals" / "cases.jsonl",
+                        runner_config=runner_config,
+                        runner="stub",
+                        condition="candidate",
+                        condition_skill=skill,
+                        case=["direct-answer"],
+                        trials=1,
+                        retries=0,
+                        budget_usd=None,
+                        allow_unmetered=True,
+                        output=output,
+                    )
+
+                    with self.assertRaisesRegex(ValueError, "skill"):
+                        run_evals.run_evaluations(args)
+
+                    self.assertFalse(output.exists(), "invalid skill must not create output")
+                    self.assertFalse(marker.exists(), "runner was invoked without a skill")
+
     def test_completed_keys_support_resuming_partial_runs(self):
         rows = [
             {

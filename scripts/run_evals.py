@@ -416,6 +416,18 @@ def run_evaluations(args: argparse.Namespace) -> int:
     if budget_usd <= 0 or budget_usd > 25:
         raise ValueError("--budget-usd must be greater than 0 and no more than 25")
 
+    if args.condition != "baseline":
+        if args.condition_skill is None:
+            raise ValueError(
+                f"--condition-skill is required for the {args.condition} condition"
+            )
+        if not _strip_frontmatter(
+            args.condition_skill.read_text(encoding="utf-8")
+        ).strip():
+            raise ValueError(
+                f"{args.condition}: skill file is empty: {args.condition_skill}"
+            )
+
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open("a", encoding="utf-8") as destination:
         for trial in range(1, args.trials + 1):
